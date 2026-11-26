@@ -241,7 +241,7 @@ async def _download_file(
         aiohttp.ClientError: If the download fails.
         Exception: If file operations fail.
     """
-    download_url = f"{params.base_url}{params.meta.download_url.split('/api/')[-1]}"
+    download_url = f"{params.base_url}api/{params.meta.download_url.split('/api/')[-1]}"
     hasher = (
         hashlib.sha256() if isinstance(params.meta, ProductMetadata) else hashlib.md5()
     )
@@ -287,7 +287,7 @@ async def _refresh_meta(params: DlParams) -> Metadata:
     else:
         msg = "Invalid metadata"
         raise ValueError(msg)
-    url = f"{params.base_url}{endpoint}/{params.meta.uuid}"
+    url = f"{params.base_url}api/{endpoint}/{params.meta.uuid}"
     async with params.session.get(url) as res:
         res.raise_for_status()
         obj = await res.json()

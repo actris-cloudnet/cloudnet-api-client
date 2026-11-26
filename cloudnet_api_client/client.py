@@ -17,7 +17,6 @@ from dataclasses import asdict
 from os import PathLike
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin
 from uuid import UUID
 
 import requests
@@ -88,19 +87,18 @@ class APIClient:
 
     def __init__(
         self,
-        base_url: str = "https://cloudnet.fmi.fi/api/",
+        base_url: str = "https://cloudnet.fmi.fi/",
         session: requests.Session | None = None,
     ) -> None:
         """Initialize the APIClient.
 
         Args:
             base_url: The base URL of the Cloudnet API. Defaults to
-                "https://cloudnet.fmi.fi/api/".
+                "https://cloudnet.fmi.fi/".
             session: An optional requests.Session to use for API calls.
                 If not provided, a new session will be created.
         """
-        if not base_url.endswith("/"):
-            base_url += "/"
+        base_url = base_url.removesuffix("/").removesuffix("/api") + "/"
         self.base_url = base_url
         self.session = session or _make_session()
 
@@ -768,7 +766,7 @@ class APIClient:
         elif isinstance(measurement_date, str):
             measurement_date = datetime.date.fromisoformat(measurement_date)
         auth = (username, password)
-        upload_url = self._upload_url()
+        upload_url = f"{self.base_url}upload/"
         metadata: dict[str, Any] = {
             "measurementDate": measurement_date.isoformat(),
             "instrument": instrument_id,
@@ -793,20 +791,6 @@ class APIClient:
         if res.status_code not in (200, 201):
             raise CloudnetAPIError(_upload_error_message(res, "Data upload"))
         logger.info("Submitted %s", path.name)
-
-    def _upload_url(self) -> str:
-        """Return the base URL of the upload endpoints.
-
-        The upload endpoints are not under the /api/ path, so the base URL is
-        derived by replacing the trailing "api/" segment of the API base URL
-        with "upload/".
-
-        Returns:
-            Base URL for the upload endpoints, ending with "upload/".
-        """
-        if self.base_url.endswith("/api/"):
-            return self.base_url[: -len("api/")] + "upload/"
-        return urljoin(self.base_url, "upload/")
 
     def download(
         self,
@@ -981,7 +965,7 @@ class APIClient:
             requests.exceptions.Timeout: If the request times out.
         """
         try:
-            url = urljoin(self.base_url, endpoint)
+            url = f"{self.base_url}api/{endpoint}"
             res = self.session.get(url, params=params, timeout=120)
             res.raise_for_status()
             data = res.json()
