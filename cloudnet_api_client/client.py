@@ -2,18 +2,21 @@
 
 This module provides the main APIClient class for interacting with the Cloudnet
 data portal API. It includes methods for fetching sites, products, instruments,
-models, files, and downloading data.
+models, files, downloading data, and submitting raw data files.
 """
 
 import asyncio
 import calendar
 import datetime
+import logging
 import os
 import re
 import warnings
+from collections.abc import Iterable
 from dataclasses import asdict
 from os import PathLike
 from pathlib import Path
+from typing import Any
 from urllib.parse import urljoin
 from uuid import UUID
 
@@ -60,7 +63,10 @@ from .utils import (
     _parse_datetime,
     _set_of_ids,
     _validate_type,
+    md5sum,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class APIClient:
@@ -68,7 +74,7 @@ class APIClient:
 
     This class provides methods to interact with the Cloudnet API, including
     fetching sites, products, instruments, models, and file metadata, as well
-    as downloading files.
+    as downloading and submitting files.
 
     Attributes:
         base_url: The base URL of the Cloudnet API.
@@ -705,6 +711,103 @@ class APIClient:
         payload = {"instrumentPid": instrument_pid, "date": date.isoformat()}
         return self._get("calibration", params=payload)[0]
 
+    def submit(
+        self,
+        file_path: str | PathLike,
+        measurement_date: datetime.date | str,
+        instrument_id: str,
+        instrument_pid: str,
+        site_id: str,
+        username: str,
+        password: str,
+        tags: Iterable[str] | None = None,
+    ) -> None:
+        """Submit a raw data file to the Cloudnet data portal.
+
+        File submission has two stages: metadata and data upload. The metadata
+        is uploaded first with a POST request to /upload/metadata/, after which
+        the file itself is uploaded with a PUT request to /upload/data/<md5>.
+        If the server responds that the file has already been received (HTTP
+        409), the data upload is skipped. See
+        https://docs.cloudnet.fmi.fi/api/data-upload.html for details.
+
+        Args:
+            file_path: Path to the local file to submit.
+            measurement_date: UTC date (YYYY-MM-DD) of the first data point in
+                the file.
+            instrument_id: Instrument ID, e.g. "chm15k". Must be one of the IDs
+                listed in https://cloudnet.fmi.fi/api/instruments/.
+            instrument_pid: Persistent identifier (PID) of the instrument, e.g.
+                "https://hdl.handle.net/21.12132/3.191564170f8a4686".
+            site_id: Site ID, e.g. "hyytiala".
+            username: Username for HTTP Basic authentication.
+            password: Password for HTTP Basic authentication.
+            tags: Optional tags to distinguish files with the same filename,
+                e.g. ["co"] and ["cross"] for Halo Doppler lidar files.
+
+        Raises:
+            FileNotFoundError: If the file does not exist.
+            CloudnetAPIError: If the upload fails.
+
+        Example:
+            >>> client = APIClient()
+            >>> client.submit(
+            ...     "20250801_Magurele_CHM170137_000.nc",
+            ...     measurement_date="2025-08-01",
+            ...     instrument_id="chm15k",
+            ...     instrument_pid="https://hdl.handle.net/21.12132/3.c60c931fac9d43f0",
+            ...     site_id="bucharest",
+            ...     username="example",
+            ...     password="letmein",
+            ... )
+        """
+        path = Path(file_path)
+        checksum = md5sum(path)
+        if isinstance(measurement_date, datetime.datetime):
+            measurement_date = measurement_date.date()
+        elif isinstance(measurement_date, str):
+            measurement_date = datetime.date.fromisoformat(measurement_date)
+        auth = (username, password)
+        upload_url = self._upload_url()
+        metadata: dict[str, Any] = {
+            "measurementDate": measurement_date.isoformat(),
+            "instrument": instrument_id,
+            "instrumentPid": instrument_pid,
+            "filename": path.name,
+            "checksum": checksum,
+            "site": site_id,
+        }
+        if tags is not None:
+            metadata["tags"] = list(tags)
+        res = self.session.post(f"{upload_url}metadata/", json=metadata, auth=auth)
+        if res.status_code == 409:
+            logger.info(
+                "%s has already been submitted, skipping data upload", path.name
+            )
+            return
+        if res.status_code != 200:
+            raise CloudnetAPIError(_upload_error_message(res, "Metadata upload"))
+        logger.info("Uploading %s", path.name)
+        with path.open("rb") as f:
+            res = self.session.put(f"{upload_url}data/{checksum}", data=f, auth=auth)
+        if res.status_code not in (200, 201):
+            raise CloudnetAPIError(_upload_error_message(res, "Data upload"))
+        logger.info("Submitted %s", path.name)
+
+    def _upload_url(self) -> str:
+        """Return the base URL of the upload endpoints.
+
+        The upload endpoints are not under the /api/ path, so the base URL is
+        derived by replacing the trailing "api/" segment of the API base URL
+        with "upload/".
+
+        Returns:
+            Base URL for the upload endpoints, ending with "upload/".
+        """
+        if self.base_url.endswith("/api/"):
+            return self.base_url[: -len("api/")] + "upload/"
+        return urljoin(self.base_url, "upload/")
+
     def download(
         self,
         metadata: MetadataList | TMetadata,
@@ -890,6 +993,20 @@ class APIClient:
                 reason = e.response.json().get("errors", "Not found")
                 raise CloudnetAPIError(reason) from e
             raise
+
+
+def _upload_error_message(res: requests.Response, stage: str) -> str:
+    """Build an error message from a failed upload response.
+
+    Args:
+        res: The failed upload response.
+        stage: Name of the upload stage, e.g. "Metadata upload".
+
+    Returns:
+        Error message including the HTTP status code and the server's
+        plaintext message.
+    """
+    return f"{stage} failed with HTTP {res.status_code}: {res.text}"
 
 
 def _add_date_params(

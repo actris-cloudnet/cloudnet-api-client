@@ -1,6 +1,7 @@
 import dataclasses
 import datetime
 import os
+import shutil
 from pathlib import Path
 from typing import NamedTuple
 from uuid import UUID
@@ -589,6 +590,58 @@ class TestFilterCombinations:
     def test_partial_filename_matches(self, client: APIClient):
         meta = client.raw_files(filename_prefix="202508", filename_suffix=".nc")
         assert len(meta) == 2
+
+
+class TestSubmit:
+    def test_submit_new_file(self, client: APIClient, data_path: Path, tmp_path: Path):
+        file_path = tmp_path / "20250903_JOYCE_WST_01m.dat"
+        shutil.copy(data_path / "20250803_JOYCE_WST_01m.dat", file_path)
+        with file_path.open("ab") as f:
+            f.write(b"\n")
+        client.submit(
+            file_path,
+            measurement_date="2025-09-03",
+            instrument_id="weather-station",
+            instrument_pid=JUELICH_WST_PID,
+            site_id="juelich",
+            username="admin",
+            password="admin",
+        )
+        meta = client.raw_files(site_id="juelich", date="2025-09-03")
+        assert len(meta) == 1
+        assert meta[0].filename == file_path.name
+        assert meta[0].instrument.instrument_id == "weather-station"
+
+    def test_submit_existing_file_is_noop(self, client: APIClient, data_path: Path):
+        # This file was already submitted by the submit_raw_files fixture,
+        # so the server responds 409 and the data upload must be skipped.
+        client.submit(
+            data_path / "20250801_Magurele_CHM170137_000.nc",
+            measurement_date="2025-08-01",
+            instrument_id="chm15k",
+            instrument_pid=BUCHAREST_CHM15K_PID,
+            site_id="bucharest",
+            username="admin",
+            password="admin",
+        )
+        meta = client.raw_files(site_id="bucharest", date="2025-08-01")
+        assert len(meta) == 1
+
+    def test_submit_with_invalid_credentials(
+        self, client: APIClient, data_path: Path, tmp_path: Path
+    ):
+        file_path = tmp_path / "20250904_JOYCE_WST_01m.dat"
+        shutil.copy(data_path / "20250803_JOYCE_WST_01m.dat", file_path)
+        with pytest.raises(CloudnetAPIError):
+            client.submit(
+                file_path,
+                measurement_date="2025-09-04",
+                instrument_id="weather-station",
+                instrument_pid=JUELICH_WST_PID,
+                site_id="juelich",
+                username="admin",
+                password="wrong-password",
+            )
 
 
 def test_get_instrument_derived_products(client: APIClient):
