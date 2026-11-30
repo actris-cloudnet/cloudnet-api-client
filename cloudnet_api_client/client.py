@@ -616,7 +616,7 @@ class APIClient:
         """
         if not isinstance(date, datetime.date):
             date = datetime.date.fromisoformat(date)
-        payload = {"date": date}
+        payload = {"date": date.strftime("%Y-%m-%d")}
         res = self._get(f"sites/{site_id}/locations", params=payload)[0]
         return MeanLocation(
             time=date,
@@ -647,7 +647,7 @@ class APIClient:
         """
         if not isinstance(date, datetime.date):
             date = datetime.date.fromisoformat(date)
-        payload = {"date": date, "raw": "1"}
+        payload = {"date": date.strftime("%Y-%m-%d"), "raw": "1"}
         locations = self._get(f"sites/{site_id}/locations", params=payload)
         return [
             RawLocation(
@@ -706,7 +706,10 @@ class APIClient:
         """
         if not isinstance(date, datetime.date):
             date = datetime.date.fromisoformat(date)
-        payload = {"instrumentPid": instrument_pid, "date": date.isoformat()}
+        payload = {
+            "instrumentPid": instrument_pid,
+            "date": date.strftime("%Y-%m-%d"),
+        }
         return self._get("calibration", params=payload)[0]
 
     def submit(
@@ -761,14 +764,12 @@ class APIClient:
         """
         path = Path(file_path)
         checksum = md5sum(path)
-        if isinstance(measurement_date, datetime.datetime):
-            measurement_date = measurement_date.date()
-        elif isinstance(measurement_date, str):
+        if not isinstance(measurement_date, datetime.date):
             measurement_date = datetime.date.fromisoformat(measurement_date)
         auth = (username, password)
         upload_url = f"{self.base_url}upload/"
         metadata: dict[str, Any] = {
-            "measurementDate": measurement_date.isoformat(),
+            "measurementDate": measurement_date.strftime("%Y-%m-%d"),
             "instrument": instrument_id,
             "instrumentPid": instrument_pid,
             "filename": path.name,
@@ -1066,6 +1067,8 @@ def _parse_date_param(date: DateParam) -> tuple[datetime.date, datetime.date]:
     Raises:
         ValueError: If the date format is invalid.
     """
+    if isinstance(date, datetime.datetime):
+        date = date.date()
     if isinstance(date, datetime.date):
         return date, date
     error = ValueError(f"Invalid date format: {date}")
