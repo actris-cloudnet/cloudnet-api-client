@@ -600,7 +600,7 @@ class TestSubmit:
             f.write(b"\n")
         client.submit(
             file_path,
-            measurement_date="2025-09-03",
+            date="2025-09-03",
             instrument_id="weather-station",
             instrument_pid=JUELICH_WST_PID,
             site_id="juelich",
@@ -617,7 +617,7 @@ class TestSubmit:
         # so the server responds 409 and the data upload must be skipped.
         client.submit(
             data_path / "20250801_Magurele_CHM170137_000.nc",
-            measurement_date="2025-08-01",
+            date="2025-08-01",
             instrument_id="chm15k",
             instrument_pid=BUCHAREST_CHM15K_PID,
             site_id="bucharest",
@@ -635,7 +635,7 @@ class TestSubmit:
         with pytest.raises(CloudnetAPIError):
             client.submit(
                 file_path,
-                measurement_date="2025-09-04",
+                date="2025-09-04",
                 instrument_id="weather-station",
                 instrument_pid=JUELICH_WST_PID,
                 site_id="juelich",

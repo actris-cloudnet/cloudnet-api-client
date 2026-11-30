@@ -232,16 +232,16 @@ the data upload is skipped. See the
 
 Parameters:
 
-| name             | type                | default | example                                              |
-| ---------------- | ------------------- | ------- | ---------------------------------------------------- |
-| file_path        | `str` or `PathLike` |         | "20250801_Magurele_CHM170137_000.nc"                 |
-| measurement_date | `str` or `date`     |         | "2025-08-01"                                         |
-| instrument_id    | `str`               |         | "chm15k"                                             |
-| instrument_pid   | `str`               |         | "https://hdl.handle.net/21.12132/3.c60c931fac9d43f0" |
-| site_id          | `str`               |         | "bucharest"                                          |
-| username         | `str`               |         |                                                      |
-| password         | `str`               |         |                                                      |
-| tags             | `Iterable[str]`     | `None`  | ["co"]                                               |
+| name           | type                | default | example                                              |
+| -------------- | ------------------- | ------- | ---------------------------------------------------- |
+| filename       | `str` or `PathLike` |         | "20250801_Magurele_CHM170137_000.nc"                 |
+| date           | `str` or `date`     |         | "2025-08-01"                                         |
+| instrument_id  | `str`               |         | "chm15k"                                             |
+| instrument_pid | `str`               |         | "https://hdl.handle.net/21.12132/3.c60c931fac9d43f0" |
+| site_id        | `str`               |         | "bucharest"                                          |
+| username       | `str`               |         |                                                      |
+| password       | `str`               |         |                                                      |
+| tags           | `Iterable[str]`     | `None`  | ["co"]                                               |
 
 The upload requires HTTP Basic authentication via the `username` and `password`
 parameters.

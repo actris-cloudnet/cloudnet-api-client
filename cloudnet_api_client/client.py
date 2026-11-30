@@ -714,8 +714,8 @@ class APIClient:
 
     def submit(
         self,
-        file_path: str | PathLike,
-        measurement_date: datetime.date | str,
+        filename: str | PathLike,
+        date: datetime.date | str,
         instrument_id: str,
         instrument_pid: str,
         site_id: str,
@@ -733,8 +733,8 @@ class APIClient:
         https://docs.cloudnet.fmi.fi/api/data-upload.html for details.
 
         Args:
-            file_path: Path to the local file to submit.
-            measurement_date: UTC date (YYYY-MM-DD) of the first data point in
+            filename: Path to the local file to submit.
+            date: UTC date (YYYY-MM-DD) of the first data point in
                 the file.
             instrument_id: Instrument ID, e.g. "chm15k". Must be one of the IDs
                 listed in https://cloudnet.fmi.fi/api/instruments/.
@@ -754,7 +754,7 @@ class APIClient:
             >>> client = APIClient()
             >>> client.submit(
             ...     "20250801_Magurele_CHM170137_000.nc",
-            ...     measurement_date="2025-08-01",
+            ...     date="2025-08-01",
             ...     instrument_id="chm15k",
             ...     instrument_pid="https://hdl.handle.net/21.12132/3.c60c931fac9d43f0",
             ...     site_id="bucharest",
@@ -762,14 +762,14 @@ class APIClient:
             ...     password="letmein",
             ... )
         """
-        path = Path(file_path)
+        path = Path(filename)
         checksum = md5sum(path)
-        if not isinstance(measurement_date, datetime.date):
-            measurement_date = datetime.date.fromisoformat(measurement_date)
+        if not isinstance(date, datetime.date):
+            date = datetime.date.fromisoformat(date)
         auth = (username, password)
         upload_url = f"{self.base_url}upload/"
         metadata: dict[str, Any] = {
-            "measurementDate": measurement_date.strftime("%Y-%m-%d"),
+            "measurementDate": date.strftime("%Y-%m-%d"),
             "instrument": instrument_id,
             "instrumentPid": instrument_pid,
             "filename": path.name,
